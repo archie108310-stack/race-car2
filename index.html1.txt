@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>極速飆車遊戲 - 排行榜版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a202c;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            touch-action: none; 
+            overscroll-behavior: none; 
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background-color: #38a169;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .interactive {
+            pointer-events: auto;
+        }
+        .hidden { display: none !important; }
+        
+        #powerupBar {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            max-width: 80%;
+            height: 12px;
+            background: rgba(255,255,255,0.3);
+            border-radius: 6px;
+            display: none;
+            z-index: 10;
+        }
+        #powerupProgress {
+            width: 100%;
+            height: 100%;
+            background: #3b82f6;
+            border-radius: 6px;
+            transition: width 0.1s linear;
+            box-shadow: 0 0 10px #3b82f6;
+        }
+        
+        .car-card { transition: all 0.2s ease-in-out; }
+        .car-card.selected { 
+            border-color: #facc15; 
+            background: rgba(250, 204, 21, 0.2); 
+            opacity: 1; 
+            transform: scale(1.1); 
+        }
+
+        /* 隱藏預設滾動條 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="text-white font-sans selection:bg-transparent">
+
+    <div id="game-container">
+        <!-- 遊戲畫布 -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 分數顯示 -->
+        <div id="scoreHUD" class="absolute top-6 left-6 text-3xl font-black drop-shadow-md hidden z-10">
+            分數: <span id="scoreDisplay" class="text-yellow-400 drop-shadow-[0_0_8px_rgba(250,204,21,0.8)]">0</span>
+        </div>
+
+        <!-- 火箭無敵時間條 -->
+        <div id="powerupBar"><div id="powerupProgress"></div></div>
+
+        <!-- 🏆 排行榜彈出視窗 -->
+        <div id="leaderboardModal" class="ui-layer bg-black/95 backdrop-blur-xl hidden z-50 interactive flex-col p-4">
+            <h2 class="text-4xl md:text-5xl font-black text-yellow-400 mb-6 drop-shadow-[0_0_15px_rgba(250,204,21,0.8)]">🏆 飆車神人榜</h2>
+            
+            <div id="leaderboardList" class="w-full max-w-md bg-gray-900/80 border border-gray-700 rounded-2xl p-4 mb-8 text-lg flex flex-col gap-3 max-h-[50vh] overflow-y-auto no-scrollbar shadow-[0_0_20px_rgba(0,0,0,0.5)]">
+                <!-- 排行榜名單會動態生成在這裡 -->
+            </div>
+            
+            <button onclick="closeLeaderboard()" class="px-10 py-3 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-full text-xl transition-transform transform hover:scale-105 active:scale-95 shadow-lg">
+                關閉並返回
+            </button>
+        </div>
+
+        <!-- 開始畫面與車庫 -->
+        <div id="startScreen" class="ui-layer interactive bg-black/80 backdrop-blur-sm transition-opacity duration-300 z-20">
+            <h1 class="text-5xl md:text-7xl font-extrabold mb-6 text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-yellow-500 italic drop-shadow-lg tracking-wider">極速飆車</h1>
+            
+            <p class="text-gray-300 text-sm md:text-base mb-4">請選擇你的愛車：</p>
+            
+            <!-- 車車展示區 -->
+            <div class="flex flex-wrap justify-center gap-3 md:gap-6 mb-8 px-2 max-w-2xl">
+                <div onclick="selectCar(0)" id="carCard0" class="car-card selected border-2 border-yellow-400 bg-yellow-400/20 p-4 rounded-xl cursor-pointer text-center scale-110">
+                    <div class="w-10 h-16 bg-red-500 mx-auto mb-2 rounded shadow-lg relative"><div class="absolute inset-x-1 top-2 h-3 bg-gray-900 rounded-sm"></div></div>
+                    <p class="font-bold text-sm md:text-base">經典紅</p>
+                </div>
+                <div onclick="selectCar(1)" id="carCard1" class="car-card border-2 border-transparent bg-gray-800 p-4 rounded-xl cursor-pointer text-center opacity-60">
+                    <div class="w-10 h-16 bg-yellow-400 mx-auto mb-2 rounded shadow-lg relative"><div class="absolute inset-x-1 top-2 h-3 bg-gray-900 rounded-sm"></div></div>
+                    <p class="font-bold text-sm md:text-base">極速黃</p>
+                </div>
+                <div onclick="selectCar(2)" id="carCard2" class="car-card border-2 border-transparent bg-gray-800 p-4 rounded-xl cursor-pointer text-center opacity-60">
+                    <div class="w-8 h-12 bg-purple-500 mx-auto mt-2 mb-2 rounded shadow-lg relative"><div class="absolute inset-x-1 top-1 h-2 bg-gray-900 rounded-sm"></div></div>
+                    <p class="font-bold text-sm md:text-base">靈活紫</p>
+                </div>
+                <div onclick="selectCar(3)" id="carCard3" class="car-card border-2 border-transparent bg-gray-800 p-4 rounded-xl cursor-pointer text-center opacity-60">
+                    <div class="w-10 h-16 bg-blue-500 mx-auto mt-1 mb-2 rounded shadow-lg relative"><div class="absolute inset-x-1 top-2 h-3 bg-gray-900 rounded-sm"></div></div>
+                    <p class="font-bold text-sm md:text-base">幻影藍</p>
+                </div>
+            </div>
+
+            <!-- 按鈕區 -->
+            <div class="flex flex-col md:flex-row gap-4 mb-6">
+                <button id="startBtn" class="px-12 py-4 md:text-2xl bg-red-600 hover:bg-red-500 text-white font-black rounded-full text-xl shadow-[0_0_20px_rgba(220,38,38,0.8)] transition-transform transform hover:scale-105 active:scale-95">
+                    發動引擎！
+                </button>
+                <button onclick="openLeaderboard()" class="px-8 py-4 bg-yellow-600 hover:bg-yellow-500 text-white font-black rounded-full text-xl shadow-[0_0_15px_rgba(202,138,4,0.8)] transition-transform transform hover:scale-105 active:scale-95">
+                    🏆 排行榜
+                </button>
+            </div>
+            
+            <p class="text-gray-300 text-center text-sm md:text-base px-4 bg-gray-900/50 p-4 rounded-lg">
+                <span class="text-yellow-400 font-bold">操作指南</span><br>
+                💻 電腦：[左右方向鍵] / 📱 手機：[左右傾斜裝置] 或點擊螢幕<br>
+                🪙 金幣(+50分) | 🚀 火箭(無敵！敵車變+100分金幣)
+            </p>
+        </div>
+
+        <!-- 遊戲結束畫面 -->
+        <div id="gameOverScreen" class="ui-layer interactive bg-black/80 backdrop-blur-md hidden flex-col transition-opacity duration-300 z-20 p-4">
+            <h2 class="text-5xl md:text-6xl font-black text-red-500 mb-2 drop-shadow-[0_0_15px_rgba(239,68,68,0.8)]">遊戲結束</h2>
+            <p class="text-2xl md:text-3xl mb-8">最終分數: <span id="finalScore" class="font-black text-yellow-400 text-5xl drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]">0</span></p>
+            
+            <!-- 分數登錄區 -->
+            <div id="scoreSubmitDiv" class="flex flex-col items-center gap-4 mb-10 w-full max-w-sm">
+                <p class="text-lg text-gray-300">將你的成績登錄到神人榜吧！</p>
+                <input type="text" id="playerName" placeholder="輸入你的大名..." maxlength="8" class="w-full px-4 py-3 rounded-xl text-black font-bold text-center text-2xl outline-none focus:ring-4 focus:ring-yellow-400 shadow-inner">
+                <button onclick="saveScore()" class="w-full px-8 py-3 bg-yellow-500 hover:bg-yellow-400 text-black font-black rounded-xl text-xl shadow-[0_0_15px_rgba(250,204,21,0.8)] transition-transform transform hover:scale-105 active:scale-95">
+                    💾 儲存分數
+                </button>
+            </div>
+
+            <div class="flex gap-4">
+                <button id="restartBtn" class="px-8 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-full text-xl shadow-[0_0_15px_rgba(37,99,235,0.8)] transition-transform transform hover:scale-105 active:scale-95">
+                    回車庫
+                </button>
+                <button onclick="openLeaderboard()" class="px-8 py-3 bg-gray-700 hover:bg-gray-600 text-white font-bold rounded-full text-xl transition-transform transform hover:scale-105 active:scale-95">
+                    🏆 排行榜
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI 元素
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const scoreHUD = document.getElementById('scoreHUD');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const finalScoreDisplay = document.getElementById('finalScore');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const powerupBar = document.getElementById('powerupBar');
+        const powerupProgress = document.getElementById('powerupProgress');
+        
+        const scoreSubmitDiv = document.getElementById('scoreSubmitDiv');
+        const playerNameInput = document.getElementById('playerName');
+
+        // 遊戲狀態與變數
+        let gameState = 'start';
+        let score = 0;
+        let gameSpeed = 5;
+        let baseSpeed = 5;
+        let lineOffset = 0;
+        let animationId;
+
+        // --- 🏆 排行榜數據 (單機暫存) ---
+        let leaderboardData = [
+            { name: "拓海", score: 15000 },
+            { name: "車神", score: 8500 },
+            { name: "馬路三寶", score: 3200 },
+            { name: "路人甲", score: 1500 },
+            { name: "新手", score: 500 }
+        ];
+
+        function saveScore() {
+            const name = playerNameInput.value.trim() || '無名氏';
+            const currentFinalScore = Math.floor(score);
+            
+            // 新增分數並排序
+            leaderboardData.push({ name: name, score: currentFinalScore });
+            leaderboardData.sort((a, b) => b.score - a.score);
+            
+            // 只保留前 10 名
+            leaderboardData = leaderboardData.slice(0, 10);
+            
+            // 隱藏登錄區避免重複輸入
+            scoreSubmitDiv.classList.add('hidden');
+            
+            // 顯示排行榜
+            openLeaderboard();
+        }
+
+        function openLeaderboard() {
+            const listDiv = document.getElementById('leaderboardList');
+            listDiv.innerHTML = '';
+            
+            leaderboardData.forEach((entry, index) => {
+                const isTop3 = index < 3;
+                let textColor = 'text-white';
+                let medal = '';
+                
+                if (index === 0) { textColor = 'text-yellow-400'; medal = '🥇'; }
+                else if (index === 1) { textColor = 'text-gray-300'; medal = '🥈'; }
+                else if (index === 2) { textColor = 'text-amber-600'; medal = '🥉'; }
+                else { medal = `<span class="inline-block w-[24px] text-center text-gray-400">#${index + 1}</span>`; }
+
+                listDiv.innerHTML += `
+                    <div class="flex justify-between items-center border-b border-gray-700/50 py-3 px-2 ${textColor} ${isTop3 ? 'font-bold text-2xl md:text-3xl bg-white/5 rounded-lg' : 'text-xl'}">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl">${medal}</span>
+                            <span class="tracking-wide">${entry.name}</span>
+                        </div>
+                        <span class="font-mono tracking-tighter">${entry.score.toLocaleString()}</span>
+                    </div>
+                `;
+            });
+            
+            document.getElementById('leaderboardModal').classList.remove('hidden');
+        }
+
+        function closeLeaderboard() {
+            document.getElementById('leaderboardModal').classList.add('hidden');
+        }
+        window.openLeaderboard = openLeaderboard;
+        window.closeLeaderboard = closeLeaderboard;
+        window.saveScore = saveScore;
+
+        // 車款數據庫
+        const carLibrary = [
+            { color: '#ef4444', speed: 8, width: 50, height: 90, baseSpeed: 6 },
+            { color: '#fbbf24', speed: 7, width: 52, height: 95, baseSpeed: 8 },
+            { color: '#a855f7', speed: 12, width: 40, height: 70, baseSpeed: 6 },
+            { color: '#3b82f6', speed: 10, width: 48, height: 88, baseSpeed: 7 }
+        ];
+        let selectedCarIndex = 0;
+
+        const player = { x: 0, y: 0, width: 50, height: 90, color: '#ef4444', speed: 8, dx: 0 };
+        let roadWidth, grassWidth, laneWidth;
+        let enemies = [], items = [];
+        let enemySpawnTimer = 0, powerupTimer = 0;
+        const POWERUP_DURATION = 300;
+        const enemyColors = ['#3b82f6', '#eab308', '#a855f7', '#14b8a6', '#f97316', '#ffffff'];
+
+        const keys = { ArrowLeft: false, ArrowRight: false, a: false, d: false };
+        let usingTilt = false;
+
+        function selectCar(index) {
+            selectedCarIndex = index;
+            for(let i=0; i<4; i++) {
+                const card = document.getElementById('carCard' + i);
+                if(i === index) {
+                    card.classList.add('selected', 'border-yellow-400', 'bg-yellow-400/20', 'scale-110');
+                    card.classList.remove('border-transparent', 'bg-gray-800', 'opacity-60');
+                } else {
+                    card.classList.remove('selected', 'border-yellow-400', 'bg-yellow-400/20', 'scale-110');
+                    card.classList.add('border-transparent', 'bg-gray-800', 'opacity-60');
+                }
+            }
+        }
+        window.selectCar = selectCar;
+
+        function requestFullScreen() {
+            const docElm = document.documentElement;
+            if (docElm.requestFullscreen) {
+                docElm.requestFullscreen().catch(err => console.log(err));
+            } else if (docElm.webkitRequestFullScreen) { docElm.webkitRequestFullScreen(); } 
+            else if (docElm.msRequestFullscreen) { docElm.msRequestFullscreen(); }
+        }
+
+        function resizeCanvas() {
+            const container = document.getElementById('game-container');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+            
+            roadWidth = Math.min(800, canvas.width * 0.85);
+            grassWidth = (canvas.width - roadWidth) / 2;
+            laneWidth = roadWidth / 3;
+            
+            player.y = canvas.height - 150;
+            if (gameState === 'start') player.x = canvas.width / 2;
+            
+            if (gameState !== 'playing') draw();
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+            if (e.key.toLowerCase() === 'a') keys['a'] = true;
+            if (e.key.toLowerCase() === 'd') keys['d'] = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+            if (e.key.toLowerCase() === 'a') keys['a'] = false;
+            if (e.key.toLowerCase() === 'd') keys['d'] = false;
+        });
+
+        function handleTouch(e) {
+            if (gameState !== 'playing') return;
+            e.preventDefault();
+            let clientX = (e.touches && e.touches.length > 0) ? e.touches[0].clientX : e.clientX;
+            const rect = canvas.getBoundingClientRect();
+            if (clientX - rect.left < rect.width / 2) {
+                keys.ArrowLeft = true; keys.ArrowRight = false;
+            } else {
+                keys.ArrowRight = true; keys.ArrowLeft = false;
+            }
+        }
+        function resetTouch(e) { e.preventDefault(); keys.ArrowLeft = false; keys.ArrowRight = false; }
+        
+        canvas.addEventListener('touchstart', handleTouch, { passive: false });
+        canvas.addEventListener('touchend', resetTouch, { passive: false });
+        canvas.addEventListener('mousedown', handleTouch);
+        canvas.addEventListener('mouseup', resetTouch);
+        canvas.addEventListener('mouseleave', resetTouch);
+
+        function handleOrientation(event) {
+            if (gameState !== 'playing') return;
+            let gamma = event.gamma; 
+            const deadzone = 7;
+            if (gamma !== null) {
+                if (gamma < -deadzone) {
+                    keys.ArrowLeft = true; keys.ArrowRight = false; usingTilt = true;
+                } else if (gamma > deadzone) {
+                    keys.ArrowRight = true; keys.ArrowLeft = false; usingTilt = true;
+                } else if (usingTilt) {
+                    keys.ArrowLeft = false; keys.ArrowRight = false; usingTilt = false;
+                }
+            }
+        }
+
+        function startGame() {
+            requestFullScreen();
+
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission().then(permissionState => {
+                    if (permissionState === 'granted') window.addEventListener('deviceorientation', handleOrientation);
+                }).catch(console.error);
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation);
+            }
+
+            const choice = carLibrary[selectedCarIndex];
+            player.color = choice.color;
+            player.speed = choice.speed;
+            player.width = choice.width;
+            player.height = choice.height;
+            baseSpeed = choice.baseSpeed;
+
+            gameState = 'playing';
+            score = 0;
+            gameSpeed = baseSpeed;
+            enemies = [];
+            items = [];
+            powerupTimer = 0;
+            player.x = canvas.width / 2;
+            keys.ArrowLeft = false; keys.ArrowRight = false; keys.a = false; keys.d = false;
+
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            scoreHUD.classList.remove('hidden');
+            powerupBar.style.display = 'none';
+
+            cancelAnimationFrame(animationId);
+            gameLoop();
+        }
+
+        function gameOver() {
+            gameState = 'gameover';
+            scoreHUD.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+            finalScoreDisplay.innerText = Math.floor(score);
+            powerupBar.style.display = 'none';
+            
+            // 重置登錄區
+            scoreSubmitDiv.classList.remove('hidden');
+            playerNameInput.value = '';
+        }
+
+        function gameLoop() {
+            if (gameState === 'playing') {
+                update();
+                draw();
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function update() {
+            if (keys.ArrowLeft || keys.a) player.dx = -player.speed;
+            else if (keys.ArrowRight || keys.d) player.dx = player.speed;
+            else player.dx = 0;
+
+            player.x += player.dx;
+
+            if (player.x - player.width/2 < grassWidth) player.x = grassWidth + player.width/2;
+            if (player.x + player.width/2 > canvas.width - grassWidth) player.x = canvas.width - grassWidth - player.width/2;
+
+            if (powerupTimer > 0) {
+                powerupTimer--;
+                gameSpeed = baseSpeed + 15;
+                powerupBar.style.display = 'block';
+                powerupProgress.style.width = (powerupTimer / POWERUP_DURATION * 100) + '%';
+            } else {
+                gameSpeed = baseSpeed + (score / 200);
+                powerupBar.style.display = 'none';
+            }
+
+            lineOffset += gameSpeed;
+            if (lineOffset >= 100) lineOffset = 0;
+
+            score += 0.1 * (gameSpeed / baseSpeed);
+            scoreDisplay.innerText = Math.floor(score);
+
+            if (Math.random() < 0.02) spawnItem();
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i];
+                item.y += gameSpeed;
+
+                if (checkCollision(player, item, 0)) {
+                    if (item.type === 'coin') {
+                        score += 50;
+                    } else if (item.type === 'super_coin') {
+                        score += 100;
+                    } else if (item.type === 'rocket') {
+                        powerupTimer = POWERUP_DURATION;
+                        score += 50;
+                        enemies.forEach(e => { items.push({ x: e.x, y: e.y, type: 'super_coin' }); });
+                        enemies = [];
+                    }
+                    items.splice(i, 1);
+                    continue;
+                }
+                if (item.y > canvas.height) items.splice(i, 1);
+            }
+
+            enemySpawnTimer++;
+            let spawnRate = Math.max(25, 70 - (gameSpeed - baseSpeed) * 8);
+            if (enemySpawnTimer > spawnRate) {
+                spawnEnemy();
+                enemySpawnTimer = 0;
+            }
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let enemy = enemies[i];
+                enemy.y += gameSpeed + enemy.speedDiff;
+
+                if (checkCollision(player, enemy, 8)) {
+                    if (powerupTimer > 0) {
+                        enemies.splice(i, 1);
+                        score += 100;
+                    } else {
+                        gameOver();
+                    }
+                } else if (enemy.y > canvas.height + 150) {
+                    enemies.splice(i, 1);
+                }
+            }
+        }
+
+        function checkCollision(obj1, obj2, margin) {
+            let w2 = obj2.width ? obj2.width/2 : 15;
+            let h2 = obj2.height ? obj2.height/2 : 15;
+            return obj1.x - obj1.width/2 + margin < obj2.x + w2 - margin &&
+                   obj1.x + obj1.width/2 - margin > obj2.x - w2 + margin &&
+                   obj1.y - obj1.height/2 + margin < obj2.y + h2 - margin &&
+                   obj1.y + obj1.height/2 - margin > obj2.y - h2 + margin;
+        }
+
+        function spawnEnemy() {
+            if (powerupTimer > 0) {
+                const lane = Math.floor(Math.random() * 3);
+                const itemX = grassWidth + (laneWidth / 2) + (lane * laneWidth);
+                items.push({ x: itemX, y: -100, type: 'super_coin' });
+                return;
+            }
+
+            const lane = Math.floor(Math.random() * 3);
+            const enemyX = grassWidth + (laneWidth / 2) + (lane * laneWidth);
+            const enemy = {
+                x: enemyX, y: -100, width: 50, height: 95,
+                color: enemyColors[Math.floor(Math.random() * enemyColors.length)],
+                speedDiff: (Math.random() * 2) - 0.5
+            };
+            
+            let canSpawn = true;
+            for(let e of enemies) if(Math.abs(e.x - enemy.x) < 20 && e.y < 80) canSpawn = false;
+            for(let i of items) if(Math.abs(i.x - enemy.x) < 20 && i.y < 80) canSpawn = false;
+            
+            if(canSpawn) enemies.push(enemy);
+        }
+
+        function spawnItem() {
+            const lane = Math.floor(Math.random() * 3);
+            const itemX = grassWidth + (laneWidth / 2) + (lane * laneWidth);
+            const type = Math.random() < 0.8 ? 'coin' : 'rocket'; 
+            items.push({ x: itemX, y: -50, type: type });
+        }
+
+        function draw() {
+            ctx.fillStyle = '#22c55e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#374151'; ctx.fillRect(grassWidth, 0, roadWidth, canvas.height);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(grassWidth - 8, 0, 8, canvas.height);
+            ctx.fillRect(canvas.width - grassWidth, 0, 8, canvas.height);
+
+            ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 8;
+            ctx.setLineDash([50, 50]); ctx.lineDashOffset = -lineOffset;
+            ctx.beginPath();
+            ctx.moveTo(grassWidth + laneWidth, 0); ctx.lineTo(grassWidth + laneWidth, canvas.height);
+            ctx.moveTo(grassWidth + laneWidth * 2, 0); ctx.lineTo(grassWidth + laneWidth * 2, canvas.height);
+            ctx.stroke(); ctx.setLineDash([]);
+
+            items.forEach(item => {
+                ctx.save();
+                ctx.translate(item.x, item.y);
+                if (item.type === 'coin' || item.type === 'super_coin') {
+                    const isSuper = item.type === 'super_coin';
+                    const radius = isSuper ? 22 : 16;
+                    ctx.fillStyle = isSuper ? '#fbbf24' : '#facc15';
+                    ctx.shadowColor = isSuper ? '#f59e0b' : '#facc15'; 
+                    ctx.shadowBlur = isSuper ? 30 : 15;
+                    ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#854d0e'; ctx.font = isSuper ? 'bold 24px Arial' : 'bold 18px Arial';
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText('$', 0, 1);
+                } else {
+                    ctx.fillStyle = '#3b82f6';
+                    ctx.shadowColor = '#3b82f6'; ctx.shadowBlur = 25;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -22); ctx.lineTo(15, 15); ctx.lineTo(-15, 15); ctx.fill();
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath(); ctx.moveTo(0, 15); ctx.lineTo(8, 25); ctx.lineTo(-8, 25); ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            enemies.forEach(enemy => drawCar(enemy.x, enemy.y, enemy.width, enemy.height, enemy.color, false));
+
+            if (powerupTimer > 0) {
+                ctx.shadowColor = '#60a5fa';
+                ctx.shadowBlur = 40; 
+            }
+            drawCar(player.x, player.y, player.width, player.height, player.color, true);
+            ctx.shadowBlur = 0;
+        }
+
+        function drawCar(x, y, w, h, color, isPlayer) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            if(!ctx.shadowBlur) { ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 15; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 8; }
+
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.roundRect(-w/2, -h/2, w, h, 10); ctx.fill();
+            ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+
+            ctx.fillStyle = '#1e293b';
+            ctx.beginPath(); ctx.roundRect(-w/2 + 6, -h/2 + (isPlayer?22:18), w - 12, 18, 4); ctx.fill(); 
+            ctx.beginPath(); ctx.roundRect(-w/2 + 8, h/2 - (isPlayer?22:18), w - 16, 12, 3); ctx.fill();   
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.beginPath(); ctx.roundRect(-w/2 + 10, -h/2 + 40, w - 20, h - 55, 4); ctx.fill();
+
+            ctx.fillStyle = '#000000';
+            const tw = 8, th = 20;
+            ctx.fillRect(-w/2 - tw/2 + 1, -h/2 + 12, tw, th);
+            ctx.fillRect(w/2 - tw/2 - 1, -h/2 + 12, tw, th);
+            ctx.fillRect(-w/2 - tw/2 + 1, h/2 - 30, tw, th);
+            ctx.fillRect(w/2 - tw/2 - 1, h/2 - 30, tw, th);
+
+            if (isPlayer) {
+                ctx.fillStyle = '#ff0000'; ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 15;
+                ctx.fillRect(-w/2 + 6, h/2 - 4, 12, 4); ctx.fillRect(w/2 - 18, h/2 - 4, 12, 4);
+                if(powerupTimer > 0 && Math.random() > 0.3) {
+                    ctx.fillStyle = '#60a5fa'; ctx.fillRect(-6, h/2, 12, 20);
+                }
+            } else {
+                ctx.fillStyle = '#fef08a'; ctx.shadowColor = '#fef08a'; ctx.shadowBlur = 15;
+                ctx.fillRect(-w/2 + 6, -h/2, 12, 4); ctx.fillRect(w/2 - 18, -h/2, 12, 4);
+            }
+
+            ctx.restore();
+        }
+
+        resizeCanvas();
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            resizeCanvas();
+        });
+
+    </script>
+</body>
+</html>
